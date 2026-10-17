@@ -3,6 +3,7 @@
  *  and framing (app/render.ts, src/motion.ts, src/framing.ts); the only thing a
  *  preview adds is the wall clock, and the export never reads one. */
 import { frameFor, type Framing } from "../src/framing.js";
+import { KEY_COLOURS, keyColourFor } from "../src/frames.js";
 import { DEFAULT_MOTION, frameTimes, poseAt, type Motion } from "../src/motion.js";
 import type { Mesh } from "../src/types.js";
 import { desktop } from "./desktop.js";
@@ -22,6 +23,12 @@ const SIZES: { label: string; w: number; h: number }[] = [
 const DESKTOP_PRORES_NOTE = "Opens with transparency in DaVinci Resolve, Premiere Pro, After Effects, Final Cut Pro and iMovie. Not CapCut. Encoded on this computer with the bundled ffmpeg, at any size.";
 const FORMATS: { id: FormatId; label: string; note: string }[] = [
   {
+    id: "mp4",
+    label: "iPhone / CapCut: logo on a key colour (.mp4)",
+    // the colour's name is added in refresh(): it depends on the logo
+    note: "For CapCut on a phone, which drops transparency from every video format. In CapCut: add it as an overlay, tap Remove BG, then Chroma Key, tap the background with the colour picker, raise Intensity until it disappears, then Shadow to smooth the edge. Get it onto the phone with iCloud Photos or Google Drive (Save video), not a messaging app: those recompress it.",
+  },
+  {
     id: "prores",
     label: "ProRes 4444 (.mov)",
     note: "Opens with transparency in DaVinci Resolve, Premiere Pro, After Effects, Final Cut Pro and iMovie. Not CapCut. The first time, your browser downloads a 32 MB encoder (ffmpeg, GPL) from a CDN. 1080p at most here: 4K needs too much memory, use the PNG sequence.",
@@ -29,7 +36,7 @@ const FORMATS: { id: FormatId; label: string; note: string }[] = [
   {
     id: "webm",
     label: "Transparent WebM (.webm)",
-    note: "Small and quick. Opens with transparency in CapCut on desktop (test it; the phone app varies), OBS and web pages. Not DaVinci Resolve, Premiere Pro or Final Cut Pro.",
+    note: "Small and quick. Opens with transparency in CapCut on a computer (test it), OBS and web pages. Not CapCut on a phone, DaVinci Resolve, Premiere Pro or Final Cut Pro.",
   },
   {
     id: "png",
@@ -45,7 +52,8 @@ const EDITORS: [string, FormatId][] = [
   ["After Effects", "prores"],
   ["Final Cut Pro", "prores"],
   ["iMovie", "prores"],
-  ["CapCut", "webm"],
+  ["CapCut on iPhone or Android", "mp4"],
+  ["CapCut on a computer", "webm"],
   ["OBS", "webm"],
   ["A web page", "webm"],
   ["4K video, any editor", "png"],
@@ -63,6 +71,8 @@ let format: FormatId = wanted;
 let mesh: Mesh | null = null;
 let baseName = "relief";
 let exporting = false;
+/** The MP4's background: the key colour farthest from this logo's colours. */
+let key = KEY_COLOURS[0];
 
 /** 4K here means beyond 1080p (the long side over 1920): PNG sequence only. */
 const isBig = (s: { w: number; h: number }) => Math.max(s.w, s.h) > 1920;
@@ -138,7 +148,7 @@ function refresh() {
   const n = frameCount();
   const heavy = n * size.w * size.h > PRORES_MAX_PIXELS;
   const why = new Map<FormatId, string>();
-  if (big) why.set("webm", "4K");
+  if (big) { why.set("webm", "4K"); why.set("mp4", "4K"); }
   if (desktop) { if (!desktop.ffmpeg) why.set("prores", "no ffmpeg"); } // native ffmpeg streams from disk: no size or length cap
   else if (big) why.set("prores", "4K");
   else if (heavy) why.set("prores", "too long");
@@ -152,7 +162,10 @@ function refresh() {
   const fmt = FORMATS.find((f) => f.id === format)!;
   const heavyNote = why.get("prores") === "too long" ? " ProRes is switched off for a clip this long at this size: shorten it, or use WebM or the PNG sequence." : "";
   const noFfmpeg = why.get("prores") === "no ffmpeg" ? " ProRes is switched off: this app could not find ffmpeg." : "";
-  note.textContent = `${desktop && fmt.id === "prores" ? DESKTOP_PRORES_NOTE : fmt.note}${heavyNote}${noFfmpeg} ${n} frames, ${size.w} x ${size.h}.`;
+  const keyNote = fmt.id === "mp4" ? ` This logo gets a ${key.name} background.` : "";
+  // preview what the file will hold: the key colour, or the checkerboard for transparency
+  $("view").style.background = fmt.id === "mp4" ? `rgb(${key.rgb.join(",")})` : "";
+  note.textContent = `${desktop && fmt.id === "prores" ? DESKTOP_PRORES_NOTE : fmt.note}${keyNote}${heavyNote}${noFfmpeg} ${n} frames, ${size.w} x ${size.h}.`;
   go.disabled = !mesh || exporting;
   $("ov-scrub").setAttribute("max", String(motion.duration));
   fit();
@@ -269,7 +282,7 @@ async function runExport() {
   const ss = isBig(size) ? 2 : 3; // 4K: 3x would be a 6480px render target
   const f = frameFor(snap, m, w / h);
   const unlit = isUnlit();
-  const stamp = `${baseName}_${m.kind}_${w}x${h}_${fps}fps${unlit ? "_unlit" : ""}`;
+  const stamp = `${baseName}_${m.kind}_${w}x${h}_${fps}fps${unlit ? "_unlit" : ""}${fmt === "mp4" ? `_${key.name}` : ""}`;
   exporting = true;
   abort = new AbortController();
   go.disabled = true;
@@ -285,7 +298,7 @@ async function runExport() {
   let enc: Awaited<ReturnType<typeof createEncoder>> | null = null;
   try {
     renderer = new FrameRenderer(snap, w, h, ss);
-    enc = await createEncoder(fmt, { w, h, fps, frames: times.length, name: baseName }, (s) => (statusEl.textContent = s));
+    enc = await createEncoder(fmt, { w, h, fps, frames: times.length, name: baseName, key: key.rgb }, (s) => (statusEl.textContent = s));
     for (let i = 0; i < times.length; i++) {
       if (abort.signal.aborted) throw new DOMException("Cancelled", "AbortError");
       const a = performance.now();
@@ -336,6 +349,7 @@ export const overlay = {
   setMesh(m: Mesh | null, name = baseName) {
     mesh = m;
     baseName = name;
+    key = keyColourFor(m?.regionHex ?? []);
     preview?.setMesh(m);
     refresh();
   },

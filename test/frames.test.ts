@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveFrame } from "../src/frames.js";
+import { flattenOver, keyColourFor, resolveFrame } from "../src/frames.js";
 
 /** ss x ss block per output pixel; `fill(sx, sy)` gives RGBA for a source
  *  texel, with sy counted bottom-up like gl.readPixels. */
@@ -29,5 +29,20 @@ describe("resolveFrame", () => {
     const out = resolveFrame(source(1, 2, 1, (_x, sy) => (sy === 0 ? PINK : CLEAR)), 1, 2, 1);
     expect([...out.slice(0, 4)]).toEqual(CLEAR); // top
     expect([...out.slice(4, 8)]).toEqual(PINK); // bottom
+  });
+});
+
+describe("key-colour export", () => {
+  it("flattenOver: clear shows the key, opaque keeps the colour, a half-covered edge mixes", () => {
+    const out = flattenOver(new Uint8ClampedArray([...CLEAR, ...PINK, 0xff, 0x2e, 0x9a, 128]), [0, 255, 0]);
+    expect([...out]).toEqual([0, 255, 0, 255, 0xff, 0x2e, 0x9a, 255, 128, 150, 77, 255]);
+  });
+
+  it("keyColourFor: neutral logos get magenta, a pink logo gets green, a green and magenta one gets blue", () => {
+    expect(keyColourFor(["#FDFBFD"]).name).toBe("magenta");
+    expect(keyColourFor(["#000000", "#808080"]).name).toBe("magenta");
+    expect(keyColourFor(["#FF2E9A"]).name).toBe("green");
+    expect(keyColourFor(["#20C040", "#E020E0"]).name).toBe("blue");
+    expect(keyColourFor([]).name).toBe("magenta");
   });
 });

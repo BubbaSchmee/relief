@@ -3,7 +3,7 @@
 export { buildMesh } from "./mesh.js";
 export { meshToGlb, type GlbOptions } from "./gltf.js";
 export { poseAt, frameTimes, DEFAULT_MOTION, type Motion, type MotionKind, type Pose } from "./motion.js";
-export { resolveFrame } from "./frames.js";
+export { flattenOver, KEY_COLOURS, keyColourFor, resolveFrame } from "./frames.js";
 export { parseSvg, type SvgResult } from "./svg.js";
 export { assignContainmentDepth, containmentLevels, fillCoveredHoles, flattenPaintOrder, inflateRegions, layerRegions } from "./layers.js";
 export { regionsFromRaster, type RasterImage, type RasterOptions } from "./raster.js";

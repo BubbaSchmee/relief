@@ -1,6 +1,6 @@
 # RELIEF
 
-Drop in a flat logo and get a transparent video of it as a 3D object, spinning or rocking, ready to lay over your own footage. RELIEF traces the logo, builds a closed 3D mesh that keeps the exact brand colours, plays the loop live, and exports a ProRes 4444, transparent WebM or PNG-sequence file. Everything happens in your browser: nothing is uploaded. No machine learning, no account, free and open source.
+Drop in a flat logo and get a transparent video of it as a 3D object, spinning or rocking, ready to lay over your own footage. RELIEF traces the logo, builds a closed 3D mesh that keeps the exact brand colours, plays the loop live, and exports a ProRes 4444, transparent WebM or PNG-sequence file, or an MP4 on a key colour for phone editors that drop transparency. Everything happens in your browser: nothing is uploaded. No machine learning, no account, free and open source.
 
 **Try it: <https://bubbaschmee.github.io/relief/>**
 
@@ -36,12 +36,13 @@ The packaged app bundles the ffmpeg build installed on the machine that built it
 
 ## Which format for which editor
 
-Pick your editor under "I'll use it in..." and RELIEF chooses. No single transparent format works in every editor, so there are three.
+Pick your editor under "I'll use it in..." and RELIEF chooses. No single transparent format works in every editor, so there are four.
 
 | You use | Format | Notes |
 |---|---|---|
 | DaVinci Resolve, Premiere Pro, After Effects, Final Cut Pro, iMovie | ProRes 4444 `.mov` | Up to 1080p. Needs a one-off 32 MB download (see below). Not CapCut. |
-| CapCut (desktop), OBS, web pages | Transparent WebM `.webm` | Small and quick. Not Resolve, Premiere or Final Cut. CapCut on a phone varies. |
+| CapCut on iPhone or Android | Key-colour MP4 `.mp4` | CapCut on a phone shows every transparent format on black, so the logo spins on a flat colour (magenta, or green or blue if the logo uses magenta) and CapCut removes it: overlay, Remove BG, Chroma Key, tap the background, raise Intensity, then Shadow. Copy it to the phone with iCloud Photos or Google Drive, not a messaging app. |
+| CapCut on a computer, OBS, web pages | Transparent WebM `.webm` | Small and quick. Not Resolve, Premiere or Final Cut. |
 | Anything else, not sure, or 4K | PNG sequence `.zip` | Opens everywhere, any size. Unzip, import as an image sequence, and set the frame rate written in the file names. |
 
 **An honest note on compatibility.** None of these has yet been tested inside the editors themselves. DaVinci Resolve's row comes from Blackmagic's official codec list and OBS's from its source code; the rest come from documentation and user reports. What *is* verified is the files: transparent corners in every frame, exact colour, no dark edge fringe, a seamless loop. If a format misbehaves in your editor, please open an issue saying which editor and version.
@@ -61,7 +62,7 @@ RELIEF is MIT licensed (see [`LICENSE`](LICENSE)). It uses:
 
 **@ffmpeg/core (GPL-2.0-or-later) is not part of RELIEF.** Only when you choose ProRes, your browser downloads the ffmpeg.wasm core, version 0.12.10, from the jsDelivr or unpkg CDN. RELIEF checks its SHA-256 before running it. It is never bundled, never installed, and never distributed with RELIEF. Its source is at <https://github.com/ffmpegwasm/ffmpeg.wasm> and <https://ffmpeg.org>.
 
-The PNG sequence and WebM formats never contact a server.
+The PNG sequence, WebM and MP4 formats never contact a server.
 
 ## Licence
 

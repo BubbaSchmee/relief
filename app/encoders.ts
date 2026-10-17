@@ -1,4 +1,4 @@
-/** The three transparent formats. Every encoder is fed OUR straight-RGBA frames
+/** The export formats. Every encoder is fed OUR straight-RGBA frames
  *  (src/frames.ts) — never `new VideoFrame(canvas)`, which Chrome hands over
  *  straight and Firefox premultiplied (verified 2026-10-04), the difference
  *  between a clean edge and a dark fringe.
@@ -7,6 +7,8 @@
  *  WebM      Mediabunny: VP9 colour + VP9 alpha as two encoders, muxed as
  *            Matroska alpha. WebCodecs' own `alpha: "keep"` is unsupported in
  *            Chrome and WebKit and a silent no-op in Firefox.
+ *  MP4       Mediabunny: H.264 over a flat key colour, for editors that drop
+ *            alpha (CapCut on iPhone). The editor's chroma key removes it.
  *  ProRes    ffmpeg.wasm. Its core is GPL-2.0-or-later (it is built with x264 and
  *            x265), so it is NOT bundled or installed: it is fetched from a CDN
  *            at runtime, only when ProRes is chosen, and checked against a
@@ -15,11 +17,12 @@
  *            runs natively instead: each PNG frame is streamed to disk as it is
  *            made, so there is no download and no memory cap. */
 import { Zip, ZipPassThrough } from "fflate";
+import { flattenOver } from "../src/frames.js";
 import { encodePng } from "../src/png.js";
 import { rgbaToI420A } from "../src/yuv.js";
 import { desktop, type Desktop } from "./desktop.js";
 
-export type FormatId = "prores" | "webm" | "png";
+export type FormatId = "prores" | "webm" | "png" | "mp4";
 
 export interface Job {
   w: number;
@@ -28,6 +31,8 @@ export interface Job {
   frames: number;
   /** Base file name, no extension. */
   name: string;
+  /** MP4 only: the flat colour behind the logo. */
+  key?: readonly [number, number, number];
 }
 
 export interface Encoded {
@@ -116,6 +121,45 @@ async function webm(job: Job): Promise<Encoder> {
       await output.finalize();
       const blob = new Blob([output.target.buffer as ArrayBuffer], { type: "video/webm" });
       return { blob, bytes: blob.size, ext: "webm" };
+    },
+    abort() { void output.cancel(); },
+  };
+}
+
+// ---------------------------------------------------------------- key-colour MP4 (CapCut on iPhone)
+async function mp4(job: Job): Promise<Encoder> {
+  const mb = await import("mediabunny");
+  if (!(await mb.canEncodeVideo("avc", { width: job.w, height: job.h, frameRate: job.fps })))
+    throw new Error("This browser cannot encode H.264 video. Try Chrome or Edge, or choose PNG sequence.");
+  const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
+  const source = new mb.VideoSampleSource({ codec: "avc", quality: mb.QUALITY_VERY_HIGH, keyFrameInterval: 1 });
+  output.addVideoTrack(source, { frameRate: job.fps });
+  await output.start();
+  const us = (i: number) => Math.round((i * 1e6) / job.fps);
+  const key = job.key ?? [255, 0, 255];
+  return {
+    async add(rgba, i) {
+      // flat, so the I420A alpha plane is all 255: drop it. Same BT.709 conversion as WebM.
+      const yuv = rgbaToI420A(flattenOver(rgba, key), job.w, job.h).subarray(0, (job.w * job.h * 3) / 2);
+      const frame = new VideoFrame(yuv, {
+        format: "I420",
+        codedWidth: job.w,
+        codedHeight: job.h,
+        timestamp: us(i),
+        duration: us(i + 1) - us(i),
+        colorSpace: { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false },
+      });
+      const sample = new mb.VideoSample(frame);
+      try {
+        await source.add(sample);
+      } finally {
+        sample.close();
+      }
+    },
+    async finish() {
+      await output.finalize();
+      const blob = new Blob([output.target.buffer as ArrayBuffer], { type: "video/mp4" });
+      return { blob, bytes: blob.size, ext: "mp4" };
     },
     abort() { void output.cancel(); },
   };
@@ -221,5 +265,6 @@ async function proresNative(job: Job, status: Status, d: Desktop): Promise<Encod
 
 export function createEncoder(format: FormatId, job: Job, status: Status): Promise<Encoder> {
   if (format === "prores") return desktop ? proresNative(job, status, desktop) : prores(job, status);
+  if (format === "mp4") return mp4(job);
   return format === "png" ? pngZip(job) : webm(job);
 }
